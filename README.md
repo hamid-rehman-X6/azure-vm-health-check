@@ -1,6 +1,7 @@
 # My First Azure VM Deployment
 
 [![CI](https://github.com/hamid-rehman-X6/azure-vm-health-check/actions/workflows/ci.yml/badge.svg)](https://github.com/hamid-rehman-X6/azure-vm-health-check/actions/workflows/ci.yml)
+[![Deploy to Azure VM](https://github.com/hamid-rehman-X6/azure-vm-health-check/actions/workflows/cd.yml/badge.svg)](https://github.com/hamid-rehman-X6/azure-vm-health-check/actions/workflows/cd.yml)
 
 **My first project deployed on an Azure Virtual Machine:** a Vite + TypeScript frontend connected to a Node.js + TypeScript health API.
 

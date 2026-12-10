@@ -35,6 +35,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check deployment script syntax
+        run: |
+          bash -n deploy/setup-azure-cd.sh
+          bash -n deploy/deploy-vm.sh
+          sh -n deploy/run-command.sh
+          python3 -m json.tool deploy/github-federation.json > /dev/null
+
       - name: Check TypeScript
         run: npm run check
 

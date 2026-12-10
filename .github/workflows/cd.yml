@@ -1,0 +1,91 @@
+name: Deploy to Azure VM
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-vm-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy tested main commit
+    if: >-
+      vars.AZURE_CD_ENABLED == 'true' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: production
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_VM_NAME: ${{ vars.AZURE_VM_NAME }}
+
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+          persist-credentials: false
+
+      - name: Verify main and successful CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]
+          latest_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          [[ "$DEPLOY_SHA" == "$latest_sha" ]] || { echo 'A newer main commit exists. Deploy that commit after its CI succeeds.'; exit 1; }
+          passing_runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$DEPLOY_SHA&status=completed&branch=main" --jq '[.workflow_runs[] | select(.conclusion == "success" and .event == "push")] | length')"
+          [[ "$passing_runs" -gt 0 ]] || { echo 'This commit needs a successful push-triggered CI run before deployment.'; exit 1; }
+          [[ -n "$AZURE_RESOURCE_GROUP" && -n "$AZURE_VM_NAME" ]] || { echo 'Configure the Azure resource group and VM repository variables.'; exit 1; }
+
+      - name: Authenticate to Azure with OIDC
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy through Azure Run Command
+        run: |
+          set -euo pipefail
+          az vm run-command invoke \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --name "$AZURE_VM_NAME" \
+            --command-id RunShellScript \
+            --scripts @deploy/run-command.sh \
+            --parameters "$DEPLOY_SHA" \
+            --output json > "$RUNNER_TEMP/deploy-result.json"
+          cat "$RUNNER_TEMP/deploy-result.json"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          result = json.loads((Path(os.environ["RUNNER_TEMP"]) / "deploy-result.json").read_text())
+          messages = "\n".join(str(entry.get("message", "")) for entry in result.get("value", []))
+          marker = "AZURE_HEALTH_DEPLOYED:" + os.environ["DEPLOY_SHA"]
+          if marker not in messages.splitlines():
+              raise SystemExit("The VM did not confirm a successful deployment and health check. Inspect the Run Command output.")
+          print("Deployment and VM-local health checks passed.")
+          PY
+
+      - name: Record deployed commit
+        run: |
+          echo "Deployed commit: $DEPLOY_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Backend and Nginx health checks passed on the VM.' >> "$GITHUB_STEP_SUMMARY"

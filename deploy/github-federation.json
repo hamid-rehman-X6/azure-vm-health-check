@@ -1,0 +1,7 @@
+{
+  "name": "github-production",
+  "issuer": "https://token.actions.githubusercontent.com",
+  "subject": "repo:hamid-rehman-X6@145020711/azure-vm-health-check@1491593338:environment:production",
+  "description": "GitHub production deployments for azure-vm-health-check",
+  "audiences": ["api://AzureADTokenExchange"]
+}

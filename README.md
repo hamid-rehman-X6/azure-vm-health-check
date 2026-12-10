@@ -132,4 +132,40 @@ npm run build
 
 These checks passed for the initial deployment. The deployed interface also returned a healthy status and HTTP 200 during the Azure VM verification.
 
-CI checks the source code on GitHub-hosted runners. Deployment to the Azure VM is currently performed separately.
+CI checks the source code on GitHub-hosted runners.
+
+## Continuous deployment setup
+
+The [CD workflow](.github/workflows/cd.yml) deploys successful push-triggered CI runs from `main`. It can also be started manually for the latest main commit after that commit passes CI. Deployment remains disabled until the repository variable `AZURE_CD_ENABLED` is set to `true`.
+
+Authentication uses Azure OIDC and the VM's Run Command agent. The deployment uses the exact tested commit, builds as the normal `azureuser` account, copies the output into the existing production directories, restarts the backend, and checks both the backend and Nginx health endpoints. If a failure happens after production files change, it attempts to restore the previous build. The application can briefly restart during deployment.
+
+The workflow does not change the VM's SSH rules or its existing Nginx/systemd configuration. The VM must be running and its initial manual deployment must already be working. Its agent needs outbound Azure access, and the VM needs access to GitHub and npm for the download/build.
+
+One-time Azure setup, in **Azure Cloud Shell (Bash)** after selecting the intended subscription:
+
+```bash
+git clone https://github.com/hamid-rehman-X6/azure-vm-health-check.git azure-health-cd-setup
+cd azure-health-cd-setup
+bash deploy/setup-azure-cd.sh YOUR_RESOURCE_GROUP YOUR_VM_NAME
+```
+
+Review the setup script before running it. It creates/reuses a dedicated Entra application and service principal, assigns `Virtual Machine Contributor` at the specific VM resource scope, and adds a federated credential for this repository's `production` environment. This permits deployment commands on that VM. It creates no client password or SSH key. The account running setup needs permission to register an application and assign the VM-scoped role.
+
+The checked-in federated subject uses this repository's immutable owner/repository IDs. A fork, rename, or transfer needs a matching trust configuration for its actual OIDC subject.
+
+Configure GitHub **Settings > Environments > production** to allow deployments from the `main` branch only, and add these environment secrets from the setup output:
+
+- `AZURE_CLIENT_ID`
+- `AZURE_TENANT_ID`
+- `AZURE_SUBSCRIPTION_ID`
+
+Configure these **repository Actions variables**:
+
+| Variable | Value |
+| --- | --- |
+| `AZURE_RESOURCE_GROUP` | Your existing resource group |
+| `AZURE_VM_NAME` | Your existing VM name |
+| `AZURE_CD_ENABLED` | `true`, only after completing the Azure and GitHub configuration |
+
+Then run **Actions > Deploy to Azure VM > Run workflow**, select `main`, and inspect the deployment result. Automatic deployments run after subsequent successful CI pushes to `main`. To stop new deployments, set `AZURE_CD_ENABLED` to `false`; a Run Command already executing on the VM continues to completion.

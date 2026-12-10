@@ -1,0 +1,23 @@
+[Unit]
+Description=Azure Health Check Node.js API
+After=network.target
+
+[Service]
+Type=simple
+User=azure-health
+Group=azure-health
+WorkingDirectory=/opt/azure-health/backend
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+ExecStart=/usr/local/bin/node /opt/azure-health/backend/dist/server.js
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+{
+  "name": "azure-health-check",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": ["frontend", "backend"],
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "dev": "concurrently --kill-others --names API,WEB --prefix-colors cyan,magenta \"npm run dev --workspace backend\" \"npm run dev --workspace frontend\"",
+    "build": "npm run build --workspaces",
+    "check": "npm run check --workspaces",
+    "test": "npm run test --workspace backend",
+    "start": "npm run start --workspace backend"
+  },
+  "devDependencies": { "concurrently": "^9.2.1" }
+}

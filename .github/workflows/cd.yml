@@ -33,6 +33,7 @@ jobs:
       id-token: write
     env:
       DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      CI_RUN_ID: ${{ github.event.workflow_run.id }}
       AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
       AZURE_VM_NAME: ${{ vars.AZURE_VM_NAME }}
 
@@ -51,8 +52,14 @@ jobs:
           [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]
           latest_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
           [[ "$DEPLOY_SHA" == "$latest_sha" ]] || { echo 'A newer main commit exists. Deploy that commit after its CI succeeds.'; exit 1; }
-          passing_runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$DEPLOY_SHA&status=completed&branch=main" --jq '[.workflow_runs[] | select(.conclusion == "success" and .event == "push")] | length')"
-          [[ "$passing_runs" -gt 0 ]] || { echo 'This commit needs a successful push-triggered CI run before deployment.'; exit 1; }
+          if [[ "$GITHUB_EVENT_NAME" == 'workflow_run' ]]; then
+            [[ "$CI_RUN_ID" =~ ^[0-9]+$ ]]
+            verified_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" --jq 'if .status == "completed" and .conclusion == "success" and .event == "push" and .head_branch == "main" and .path == ".github/workflows/ci.yml" then .head_sha else "" end')"
+            [[ "$verified_sha" == "$DEPLOY_SHA" ]] || { echo 'The triggering CI run did not verify this main commit.'; exit 1; }
+          else
+            passing_runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?per_page=100" --jq "[.workflow_runs[] | select(.head_sha == \"$DEPLOY_SHA\" and .conclusion == \"success\" and .event == \"push\" and .head_branch == \"main\")] | length")"
+            [[ "$passing_runs" -gt 0 ]] || { echo 'This commit needs a successful push-triggered CI run before deployment.'; exit 1; }
+          fi
           [[ -n "$AZURE_RESOURCE_GROUP" && -n "$AZURE_VM_NAME" ]] || { echo 'Configure the Azure resource group and VM repository variables.'; exit 1; }
 
       - name: Authenticate to Azure with OIDC

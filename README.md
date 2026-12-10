@@ -1,5 +1,7 @@
 # My First Azure VM Deployment
 
+[![CI](https://github.com/hamid-rehman-X6/azure-vm-health-check/actions/workflows/ci.yml/badge.svg)](https://github.com/hamid-rehman-X6/azure-vm-health-check/actions/workflows/ci.yml)
+
 **My first project deployed on an Azure Virtual Machine:** a Vite + TypeScript frontend connected to a Node.js + TypeScript health API.
 
 This project documents my first hands-on deployment of a full-stack application to an Ubuntu VM on Microsoft Azure. Nginx serves the frontend and proxies API requests to a Node.js backend, while systemd keeps the backend running after SSH disconnects and starts it automatically after a reboot.
@@ -120,6 +122,8 @@ The initial deployment uses HTTP. HTTPS requires additional TLS configuration.
 
 ## Verification
 
+The [CI workflow](.github/workflows/ci.yml) runs on every push, on pull requests targeting `main`, and when started manually from the repository's Actions tab. It uses Ubuntu 24.04 and the Node.js version in `.nvmrc` to install dependencies with `npm ci`, then run:
+
 ```bash
 npm run check
 npm test
@@ -127,3 +131,5 @@ npm run build
 ```
 
 These checks passed for the initial deployment. The deployed interface also returned a healthy status and HTTP 200 during the Azure VM verification.
+
+CI checks the source code on GitHub-hosted runners. Deployment to the Azure VM is currently performed separately.
